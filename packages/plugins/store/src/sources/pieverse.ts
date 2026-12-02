@@ -6,16 +6,62 @@ import { assertNoPathEscape } from '../util/github.js'
 import { extractArchive } from '../util/archive.js'
 import { installToAgents, removeFromAgents } from '../skill-dirs.js'
 
-export const DEFAULT_SKILL_STORE_URL = 'https://purr.pieverse.io/api/app/skill-store/cli'
+/** Platform Skill Store (task #342). The App API `/api/app/skill-store/cli` routes are retired. */
+export const DEFAULT_SKILL_STORE_URL = 'https://purr.pieverse.io/v1/skill-store'
 const STORE = process.env.SKILL_STORE_URL || DEFAULT_SKILL_STORE_URL
 const MAX_ZIP_SIZE = 50 * 1024 * 1024
 
 interface SkillMeta {
+  id?: number
   slug: string
   name: string
   version: string
   category: string
-  description: string
+  /** Platform name of the one-line description. */
+  shortDescription?: string
+  /** Older store name of the same field. */
+  description?: string
+}
+
+/** Platform answers are `{ ok: true, data }`. */
+interface Answer<T> {
+  ok?: boolean
+  data?: T
+}
+
+function descriptionOf(meta: SkillMeta): string {
+  return meta.shortDescription ?? meta.description ?? ''
+}
+
+async function readSkill(res: Response): Promise<SkillMeta> {
+  const body = (await res.json()) as Answer<{ skill?: SkillMeta }>
+  if (body.ok !== true || !body.data?.skill) throw new Error('Unexpected API response shape')
+  return body.data.skill
+}
+
+/**
+ * The path segment that names the skill with this exact slug, or null when no skill has it.
+ * Platform reads an all-digit segment as a database id, so such a slug is first looked up with
+ * the exact `slug` filter of the list and then named by its id.
+ */
+async function skillPath(slug: string): Promise<string | null> {
+  if (!/^\d+$/.test(slug)) return `/skills/${encodeURIComponent(slug)}`
+  const res = await api(`/skills?${new URLSearchParams({ slug, limit: '1' })}`)
+  if (!res.ok) throw new Error(`Store API error: ${res.status}`)
+  const body = (await res.json()) as Answer<{ skills?: SkillMeta[] }>
+  const match = body.data?.skills?.find((skill) => skill.slug === slug)
+  return match?.id === undefined ? null : `/skills/${match.id}`
+}
+
+/** The skill with this exact slug, or null. A skill under another slug is not a match. */
+async function findSkill(slug: string): Promise<{ path: string; meta: SkillMeta } | null> {
+  const path = await skillPath(slug)
+  if (path === null) return null
+  const res = await api(path)
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`Store API error: ${res.status}`)
+  const meta = await readSkill(res)
+  return meta.slug === slug ? { path, meta } : null
 }
 
 interface ListResult {
@@ -63,8 +109,11 @@ export async function list({
   if (offset) params.set('offset', String(offset))
   const res = await api(`/skills?${params}`)
   if (!res.ok) throw new Error(`Store API error: ${res.status}`)
-  const data = (await res.json()) as { total?: number; skills?: SkillMeta[] }
-  if (!Array.isArray(data.skills)) throw new Error('Unexpected API response shape')
+  const body = (await res.json()) as Answer<{ total?: number; skills?: SkillMeta[] }>
+  const data = body.data
+  if (body.ok !== true || !data || !Array.isArray(data.skills)) {
+    throw new Error('Unexpected API response shape')
+  }
 
   return {
     total: data.total ?? data.skills.length,
@@ -75,7 +124,7 @@ export async function list({
       name: s.name,
       version: s.version,
       category: s.category,
-      description: s.description,
+      description: descriptionOf(s),
       components: ['skill'],
     })),
   }
@@ -92,10 +141,9 @@ export async function info(slug: string): Promise<{
   components: string[]
   raw: SkillMeta
 } | null> {
-  const res = await api(`/skills/${encodeURIComponent(slug)}`)
-  if (res.status === 404) return null
-  if (!res.ok) throw new Error(`Store API error: ${res.status}`)
-  const meta = (await res.json()) as SkillMeta
+  const found = await findSkill(slug)
+  if (found === null) return null
+  const { meta } = found
   return {
     slug: meta.slug,
     source: 'pieverse',
@@ -103,7 +151,7 @@ export async function info(slug: string): Promise<{
     name: meta.name,
     version: meta.version,
     category: meta.category,
-    description: meta.description,
+    description: descriptionOf(meta),
     components: ['skill'],
     raw: meta,
   }
@@ -125,16 +173,15 @@ export async function install(
     errors: { agent: string; reason: string }[]
   }
 }> {
-  const metaRes = await api(`/skills/${encodeURIComponent(slug)}`)
-  if (metaRes.status === 404) {
+  const found = await findSkill(slug)
+  if (found === null) {
     throw Object.assign(new Error(`Skill "${slug}" not found in Pieverse store`), {
       code: 'NOT_FOUND',
     })
   }
-  if (!metaRes.ok) throw new Error(`Store API error: ${metaRes.status}`)
-  const meta = (await metaRes.json()) as SkillMeta
+  const { path, meta } = found
 
-  const dlRes = await api(`/skills/${encodeURIComponent(slug)}/download`)
+  const dlRes = await api(`${path}/archive`)
   if (!dlRes.ok) throw new Error(`Download failed: ${dlRes.status}`)
 
   const expectedSha = dlRes.headers.get('X-Skill-SHA256')

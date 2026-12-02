@@ -12,6 +12,7 @@ const STORE = process.env.SKILL_STORE_URL || DEFAULT_SKILL_STORE_URL
 const MAX_ZIP_SIZE = 50 * 1024 * 1024
 
 interface SkillMeta {
+  id?: number
   slug: string
   name: string
   version: string
@@ -36,6 +37,31 @@ async function readSkill(res: Response): Promise<SkillMeta> {
   const body = (await res.json()) as Answer<{ skill?: SkillMeta }>
   if (body.ok !== true || !body.data?.skill) throw new Error('Unexpected API response shape')
   return body.data.skill
+}
+
+/**
+ * The path segment that names the skill with this exact slug, or null when no skill has it.
+ * Platform reads an all-digit segment as a database id, so such a slug is first looked up with
+ * the exact `slug` filter of the list and then named by its id.
+ */
+async function skillPath(slug: string): Promise<string | null> {
+  if (!/^\d+$/.test(slug)) return `/skills/${encodeURIComponent(slug)}`
+  const res = await api(`/skills?${new URLSearchParams({ slug, limit: '1' })}`)
+  if (!res.ok) throw new Error(`Store API error: ${res.status}`)
+  const body = (await res.json()) as Answer<{ skills?: SkillMeta[] }>
+  const match = body.data?.skills?.find((skill) => skill.slug === slug)
+  return match?.id === undefined ? null : `/skills/${match.id}`
+}
+
+/** The skill with this exact slug, or null. A skill under another slug is not a match. */
+async function findSkill(slug: string): Promise<{ path: string; meta: SkillMeta } | null> {
+  const path = await skillPath(slug)
+  if (path === null) return null
+  const res = await api(path)
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`Store API error: ${res.status}`)
+  const meta = await readSkill(res)
+  return meta.slug === slug ? { path, meta } : null
 }
 
 interface ListResult {
@@ -115,10 +141,9 @@ export async function info(slug: string): Promise<{
   components: string[]
   raw: SkillMeta
 } | null> {
-  const res = await api(`/skills/${encodeURIComponent(slug)}`)
-  if (res.status === 404) return null
-  if (!res.ok) throw new Error(`Store API error: ${res.status}`)
-  const meta = await readSkill(res)
+  const found = await findSkill(slug)
+  if (found === null) return null
+  const { meta } = found
   return {
     slug: meta.slug,
     source: 'pieverse',
@@ -148,16 +173,15 @@ export async function install(
     errors: { agent: string; reason: string }[]
   }
 }> {
-  const metaRes = await api(`/skills/${encodeURIComponent(slug)}`)
-  if (metaRes.status === 404) {
+  const found = await findSkill(slug)
+  if (found === null) {
     throw Object.assign(new Error(`Skill "${slug}" not found in Pieverse store`), {
       code: 'NOT_FOUND',
     })
   }
-  if (!metaRes.ok) throw new Error(`Store API error: ${metaRes.status}`)
-  const meta = await readSkill(metaRes)
+  const { path, meta } = found
 
-  const dlRes = await api(`/skills/${encodeURIComponent(slug)}/archive`)
+  const dlRes = await api(`${path}/archive`)
   if (!dlRes.ok) throw new Error(`Download failed: ${dlRes.status}`)
 
   const expectedSha = dlRes.headers.get('X-Skill-SHA256')

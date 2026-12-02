@@ -120,4 +120,43 @@ describe('pieverse source', () => {
     await expect(install('market-watch')).rejects.toMatchObject({ code: 'SHA256_MISMATCH' })
     expect(fetch.mock.calls[1]?.[0]).toBe(`${BASE}/skills/market-watch/archive`)
   })
+  it('does not read an all-digit slug as an id of another skill', async () => {
+    const fetch = vi.fn(async () => json({ ok: true, data: { total: 0, skills: [] } }))
+    vi.stubGlobal('fetch', fetch)
+    const { info, install } = await import('@pieverseio/purr-plugin-store/sources/pieverse')
+
+    expect(await info('1')).toBeNull()
+    await expect(install('1')).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    // Only the exact-slug list lookups ran: no detail read, no archive download.
+    expect(fetch.mock.calls.map((call) => call[0])).toEqual([
+      `${BASE}/skills?slug=1&limit=1`,
+      `${BASE}/skills?slug=1&limit=1`,
+    ])
+  })
+
+  it('names an all-digit slug by the id of its exact match', async () => {
+    const skill = { id: 42, slug: '2048', name: '2048', version: '1.0.0', category: 'games' }
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(json({ ok: true, data: { total: 1, skills: [skill] } }))
+      .mockResolvedValueOnce(json({ ok: true, data: { skill } }))
+    vi.stubGlobal('fetch', fetch)
+    const { info } = await import('@pieverseio/purr-plugin-store/sources/pieverse')
+
+    expect((await info('2048'))?.slug).toBe('2048')
+    expect(fetch.mock.calls.map((call) => call[0])).toEqual([
+      `${BASE}/skills?slug=2048&limit=1`,
+      `${BASE}/skills/42`,
+    ])
+  })
+
+  it('refuses a detail answer for another slug before any download', async () => {
+    const other = { id: 1, slug: 'dumb-skill', name: 'Dumb', version: '1.0.0', category: 'misc' }
+    const fetch = vi.fn(async () => json({ ok: true, data: { skill: other } }))
+    vi.stubGlobal('fetch', fetch)
+    const { install } = await import('@pieverseio/purr-plugin-store/sources/pieverse')
+
+    await expect(install('market-watch')).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
 })

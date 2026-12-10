@@ -208,14 +208,14 @@ describe('wallet uniswap CLI', () => {
     await withApiServer(
       async (req, res) => {
         calls++
-        assert.equal(req.url, `/v1/instances/${INSTANCE_ID}/wallet/uniswap/quote`)
+        assert.equal(req.url, `/v1/instances/${INSTANCE_ID}/uniswap/quote`)
         assert.equal((await readJsonBody(req)).fromAmount, '100')
         writeJson(res, 200, { ok: true, data: { provider: 'uniswap', gasEstimateUsd: '0.02' } })
       },
       async (port) => {
         const env = {
           FX_PLATFORM_QUOTE_TOKEN: 'read-only',
-          FX_PLATFORM_UNISWAP_QUOTE_URL: `http://127.0.0.1:${port}/v1/instances/${INSTANCE_ID}/wallet/uniswap/quote`,
+          FX_PLATFORM_UNISWAP_QUOTE_URL: `http://127.0.0.1:${port}/v1/instances/${INSTANCE_ID}/uniswap/quote`,
         }
         const args = ['wallet', 'uniswap', '--from', 'USDG', '--to', 'SPCX', '--amount', '100']
         const quote = await runPurr(port, args, env)
@@ -241,10 +241,7 @@ describe('wallet uniswap CLI', () => {
         const body = await readJsonBody(req)
         requests.push({ method: req.method, url: req.url, body })
 
-        if (
-          req.method === 'POST' &&
-          req.url === `/v1/instances/${INSTANCE_ID}/wallet/uniswap/quote`
-        ) {
+        if (req.method === 'POST' && req.url === `/v1/instances/${INSTANCE_ID}/uniswap/quote`) {
           writeJson(res, 200, {
             ok: true,
             data: {
@@ -260,10 +257,7 @@ describe('wallet uniswap CLI', () => {
           return
         }
 
-        if (
-          req.method === 'POST' &&
-          req.url === `/v1/instances/${INSTANCE_ID}/wallet/uniswap/execute`
-        ) {
+        if (req.method === 'POST' && req.url === `/v1/instances/${INSTANCE_ID}/uniswap/execute`) {
           writeJson(res, 200, {
             ok: true,
             data: {
@@ -322,7 +316,7 @@ describe('wallet uniswap CLI', () => {
     expect(requests).toEqual([
       {
         method: 'POST',
-        url: `/v1/instances/${INSTANCE_ID}/wallet/uniswap/quote`,
+        url: `/v1/instances/${INSTANCE_ID}/uniswap/quote`,
         body: {
           fromToken: NATIVE,
           toToken: SPCX,
@@ -332,7 +326,7 @@ describe('wallet uniswap CLI', () => {
       },
       {
         method: 'POST',
-        url: `/v1/instances/${INSTANCE_ID}/wallet/uniswap/execute`,
+        url: `/v1/instances/${INSTANCE_ID}/uniswap/execute`,
         body: {
           fromToken: NATIVE,
           toToken: SPCX,

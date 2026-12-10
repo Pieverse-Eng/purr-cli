@@ -121,7 +121,7 @@ export async function walletUniswap(args: Record<string, string>): Promise<void>
   const body = buildSwapBody(args)
   const endpoint = execute ? 'execute' : 'quote'
   const res = await apiPost<UniswapSwapResponse>(
-    `/v1/instances/${instanceId}/wallet/uniswap/${endpoint}`,
+    `/v1/instances/${instanceId}/uniswap/${endpoint}`,
     body,
   )
 

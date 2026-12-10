@@ -57,7 +57,7 @@ export async function walletSuiSwap(args: Record<string, string>): Promise<void>
   const endpoint = execute ? 'execute' : 'quote'
   const key = execute ? suiIdempotencyKey(args) : undefined
   const res = await apiPost<SuiSwapResponse>(
-    `/v1/instances/${instanceId}/wallet/swap/${endpoint}`,
+    `/v1/instances/${instanceId}/cetus/${endpoint}`,
     buildSuiSwapBody(args),
     key ? { headers: { 'Idempotency-Key': key } } : {},
   )

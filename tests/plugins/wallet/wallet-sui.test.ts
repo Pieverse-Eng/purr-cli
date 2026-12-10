@@ -167,7 +167,7 @@ describe('Sui wallet commands', () => {
       vi.stubGlobal('fetch', mock)
       await walletSuiSwap({ from: 'SUI', to: 'USDC', amount: '0.1', slippage: '1' })
       const { url, body, headers } = request(mock)
-      expect(url).toBe('https://api.test/v1/instances/inst-123/wallet/swap/quote')
+      expect(url).toBe('https://api.test/v1/instances/inst-123/cetus/quote')
       expect(body).toEqual({
         chainType: 'sui',
         caip2: 'sui:mainnet',
@@ -190,7 +190,7 @@ describe('Sui wallet commands', () => {
         execute: 'true',
       })
       const { url, body, headers } = request(mock)
-      expect(url).toBe('https://api.test/v1/instances/inst-123/wallet/swap/execute')
+      expect(url).toBe('https://api.test/v1/instances/inst-123/cetus/execute')
       expect(body).toMatchObject({ minAmountOutBaseUnits: '120000' })
       expect(headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
     })

@@ -28,7 +28,7 @@ describe('walletUniswap', () => {
   it('uses only the research capability even when full wallet credentials exist', async () => {
     process.env.FX_PLATFORM_QUOTE_TOKEN = 'read-only'
     process.env.FX_PLATFORM_UNISWAP_QUOTE_URL =
-      'https://api.test/v1/instances/inst-123/wallet/uniswap/quote'
+      'https://api.test/v1/instances/inst-123/uniswap/quote'
     const mock = mockFetch({ ok: true, data: { provider: 'uniswap', gasEstimateUsd: '0.02' } })
     vi.stubGlobal('fetch', mock)
     vi.spyOn(console, 'log').mockImplementation(() => undefined)
@@ -58,7 +58,7 @@ describe('walletUniswap', () => {
   it('does not retry a rejected research quote with full wallet credentials', async () => {
     process.env.FX_PLATFORM_QUOTE_TOKEN = 'read-only'
     process.env.FX_PLATFORM_UNISWAP_QUOTE_URL =
-      'https://api.test/v1/instances/inst-123/wallet/uniswap/quote'
+      'https://api.test/v1/instances/inst-123/uniswap/quote'
     const mock = vi.fn().mockResolvedValue({ ok: false, status: 403 })
     vi.stubGlobal('fetch', mock)
     await expect(walletUniswap({ from: 'USDG', to: 'SPCX', amount: '100' })).rejects.toThrow('403')
@@ -85,9 +85,7 @@ describe('walletUniswap', () => {
     await walletUniswap({ from: 'ETH', to: 'SPCX', amount: '0.003', chain: 'robinhood' })
 
     expect(mock).toHaveBeenCalledOnce()
-    expect(mock.mock.calls[0][0]).toBe(
-      'https://api.test/v1/instances/inst-123/wallet/uniswap/quote',
-    )
+    expect(mock.mock.calls[0][0]).toBe('https://api.test/v1/instances/inst-123/uniswap/quote')
     const body = JSON.parse(mock.mock.calls[0][1].body)
     expect(body).toEqual({
       fromToken: NATIVE,
@@ -123,9 +121,7 @@ describe('walletUniswap', () => {
       execute: 'true',
     })
 
-    expect(mock.mock.calls[0][0]).toBe(
-      'https://api.test/v1/instances/inst-123/wallet/uniswap/execute',
-    )
+    expect(mock.mock.calls[0][0]).toBe('https://api.test/v1/instances/inst-123/uniswap/execute')
     const body = JSON.parse(mock.mock.calls[0][1].body)
     expect(body).toEqual({
       fromToken: SPCX,
@@ -226,7 +222,7 @@ describe('walletUniswap', () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined)
     await walletUniswap({ ...args, amount: '1' } as Record<string, string>)
     expect(mock.mock.calls[0][0]).toBe(
-      `https://api.test/v1/instances/inst-123/wallet/uniswap/${args.execute === 'true' ? 'execute' : 'quote'}`,
+      `https://api.test/v1/instances/inst-123/uniswap/${args.execute === 'true' ? 'execute' : 'quote'}`,
     )
     expect(JSON.parse(mock.mock.calls[0][1].body)).toEqual({
       fromToken,

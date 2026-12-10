@@ -241,10 +241,7 @@ describe('wallet uniswap CLI', () => {
         const body = await readJsonBody(req)
         requests.push({ method: req.method, url: req.url, body })
 
-        if (
-          req.method === 'POST' &&
-          req.url === `/v1/instances/${INSTANCE_ID}/uniswap/quote`
-        ) {
+        if (req.method === 'POST' && req.url === `/v1/instances/${INSTANCE_ID}/uniswap/quote`) {
           writeJson(res, 200, {
             ok: true,
             data: {
@@ -260,10 +257,7 @@ describe('wallet uniswap CLI', () => {
           return
         }
 
-        if (
-          req.method === 'POST' &&
-          req.url === `/v1/instances/${INSTANCE_ID}/uniswap/execute`
-        ) {
+        if (req.method === 'POST' && req.url === `/v1/instances/${INSTANCE_ID}/uniswap/execute`) {
           writeJson(res, 200, {
             ok: true,
             data: {

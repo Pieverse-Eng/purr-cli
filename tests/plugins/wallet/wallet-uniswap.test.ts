@@ -85,9 +85,7 @@ describe('walletUniswap', () => {
     await walletUniswap({ from: 'ETH', to: 'SPCX', amount: '0.003', chain: 'robinhood' })
 
     expect(mock).toHaveBeenCalledOnce()
-    expect(mock.mock.calls[0][0]).toBe(
-      'https://api.test/v1/instances/inst-123/uniswap/quote',
-    )
+    expect(mock.mock.calls[0][0]).toBe('https://api.test/v1/instances/inst-123/uniswap/quote')
     const body = JSON.parse(mock.mock.calls[0][1].body)
     expect(body).toEqual({
       fromToken: NATIVE,
@@ -123,9 +121,7 @@ describe('walletUniswap', () => {
       execute: 'true',
     })
 
-    expect(mock.mock.calls[0][0]).toBe(
-      'https://api.test/v1/instances/inst-123/uniswap/execute',
-    )
+    expect(mock.mock.calls[0][0]).toBe('https://api.test/v1/instances/inst-123/uniswap/execute')
     const body = JSON.parse(mock.mock.calls[0][1].body)
     expect(body).toEqual({
       fromToken: SPCX,

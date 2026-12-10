@@ -235,7 +235,7 @@ async function requestAndPrint<T>(
 
 function instancePath(suffix: string): string {
   const { instanceId } = resolveCredentials()
-  return `/v1/instances/${instanceId}/wallet/balancer${suffix}`
+  return `/v1/instances/${instanceId}/balancer${suffix}`
 }
 
 export function buildBalancerPoolsQuery(args: Record<string, string>): string {

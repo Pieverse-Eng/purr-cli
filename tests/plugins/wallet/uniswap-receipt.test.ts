@@ -64,7 +64,7 @@ describe('Uniswap automatic receipt confirmation', () => {
       const request = input instanceof Request ? input : new Request(input, init)
       const url = request.url
       const body = await request.json()
-      if (url === 'https://api.test/v1/instances/inst-123/wallet/uniswap/execute') {
+      if (url === 'https://api.test/v1/instances/inst-123/uniswap/execute') {
         return Response.json({
           ok: true,
           data: {

@@ -178,7 +178,7 @@ describe('Balancer CLI routing', () => {
       )
     }
 
-    const prefix = `/v1/instances/${INSTANCE_ID}/wallet/balancer`
+    const prefix = `/v1/instances/${INSTANCE_ID}/balancer`
     expect(requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
       `GET ${prefix}/pools`,
       `POST ${prefix}/quote`,

@@ -1,6 +1,6 @@
 {
   "name": "@pieverseio/purr-cli",
-  "version": "0.2.73",
+  "version": "0.2.74",
   "description": "Calldata builder CLI for on-chain step construction",
   "type": "module",
   "workspaces": [

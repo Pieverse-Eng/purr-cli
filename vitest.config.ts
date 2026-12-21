@@ -28,6 +28,10 @@ export default defineConfig({
         replacement: fromRoot('./packages/plugins/lighter/src/$1.ts'),
       },
       {
+        find: /^@pieverseio\/purr-plugin-popdex\/(.+)$/,
+        replacement: fromRoot('./packages/plugins/popdex/src/$1.ts'),
+      },
+      {
         find: /^@pieverseio\/purr-plugin-injective\/(.+)$/,
         replacement: fromRoot('./packages/plugins/injective/src/$1.ts'),
       },

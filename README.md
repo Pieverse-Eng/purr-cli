@@ -51,6 +51,7 @@ purr <group> <command> [options]
 | `lista` | Lista DAO vault listing, deposit, redeem, and withdraw builders |
 | `pieverse` | Pieverse campaign flows and PIEVERSE staking on Ethereum and BNB Chain |
 | `hyperliquid` | Hyperliquid account, market data, orders, transfers, deposits, and withdrawals through the platform TEE wallet |
+| `popdex` | PopDEX USDT perpetual order books using exact native identifiers from the Terminal directory |
 | `injective` | Injective market/account reads, native perpetual/Spot orders and RFQ through the platform backend |
 | `pns` | Resolve Pie Name Service handles to instance wallet addresses |
 | `wallet` | Platform managed-wallet address, balance, sign, sign-typed-data, sign-okx-x402, sign-transaction, transfer, abi-call, Robinhood/Arc/Soneium Uniswap, and Sui (transfer, Cetus swap, execute) operations |
@@ -65,6 +66,19 @@ purr <group> <command> [options]
 | `version` | Print the CLI version |
 
 ### Examples
+
+#### PopDEX depth
+
+Use `purr popdex --help` to check support. Copy the three values from a single
+`discover_markets` result for PopDEX perpetuals. Preserve the native base case.
+
+```sh
+purr popdex book --instrument-id <instrumentId> --base <base> --market-id <marketId>
+```
+
+This Platform read requires no PopDEX exchange account. It returns up to 20
+levels per side in native units with observation and source timestamps in
+milliseconds. Stale, incomplete or mismatched books fail closed.
 
 #### Injective reads
 

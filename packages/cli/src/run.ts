@@ -94,6 +94,7 @@ import {
   hyperliquidHelp,
 } from '@pieverseio/purr-plugin-hyperliquid/index'
 import { LighterCliError, lighterCommand, lighterHelp } from '@pieverseio/purr-plugin-lighter/index'
+import { popdexCommand } from '@pieverseio/purr-plugin-popdex/index'
 import { InjectiveCliError, injectiveCommand } from '@pieverseio/purr-plugin-injective/index'
 import { OrderlyCliError, orderlyCommand, orderlyHelp } from '@pieverseio/purr-plugin-orderly/index'
 import { OseroCliError, oseroCommand, oseroHelp } from '@pieverseio/purr-plugin-vendors/osero'
@@ -521,8 +522,9 @@ function owsBitgetSigner(
 export async function runPurrCli(options: PurrCliOptions = {}): Promise<void> {
   const [group, command, ...rest] = process.argv.slice(2)
 
-  if (group === 'injective') {
-    const result = await injectiveCommand(process.argv.slice(3))
+  if (group === 'injective' || group === 'popdex') {
+    const run = group === 'popdex' ? popdexCommand : injectiveCommand
+    const result = await run(process.argv.slice(3))
     console.log(typeof result === 'string' ? result : JSON.stringify(result))
     return
   }
@@ -646,6 +648,7 @@ Groups:
   market            Public trending tokens and their most liquid active pool
   hyperliquid       Hyperliquid account, market data, orders, transfers, deposits, and withdrawals
   lighter           Lighter account, market data, orders, deposits, and withdrawals
+  popdex            PopDEX USDT perpetual order books (read only)
   injective         Injective mainnet markets, account, native trading and RFQ
   orderly           Orderly managed-wallet perpetuals: market data, assets, orders, positions, and TP/SL
   execute           Execute on-chain steps from a JSON file
@@ -2333,7 +2336,7 @@ Execution:
 
     default:
       throw new Error(
-        `Unknown group: ${group}. Use: market, aster, binance-onchain-pay, ows-wallet, ows-execute, fourmeme, opensea, osero, predict-fun, pancake, lista, pieverse, pns, .pie, evm, wallet, redpacket, treasure-code, instance, hyperliquid, lighter, injective, orderly, execute, config, version, store`,
+        `Unknown group: ${group}. Use: market, aster, binance-onchain-pay, ows-wallet, ows-execute, fourmeme, opensea, osero, predict-fun, pancake, lista, pieverse, pns, .pie, evm, wallet, redpacket, treasure-code, instance, hyperliquid, lighter, popdex, injective, orderly, execute, config, version, store`,
       )
   }
 

@@ -66,13 +66,14 @@ export async function popdexCommand(argv: string[]) {
   if (argv[0] !== 'book') return tradingCommand(argv)
   const { instrumentId, marketId, base } = selectors(argv.slice(1))
   const query = new URLSearchParams({ underlying: base, instrumentId, levels: '20' })
-  const result = await apiGet(`/v1/market-data/orderbook?${query}`, { timeoutMs: 10000 }).catch(
-    (error: unknown) => {
-      if (error instanceof ApiClientError && [401, 403].includes(error.status))
-        throw new Error('PopDEX market data access denied')
-      throw new Error('PopDEX order book unavailable')
-    },
-  )
+  const result = await apiGet(`/v1/market-data/orderbook?${query}`, {
+    timeoutMs: 10000,
+    redirect: 'error',
+  }).catch((error: unknown) => {
+    if (error instanceof ApiClientError && [401, 403].includes(error.status))
+      throw new Error('PopDEX market data access denied')
+    throw new Error('PopDEX order book unavailable')
+  })
   const data = record(result) && result.ok === true && record(result.data) ? result.data : {}
   const { instrument, book } = data
   const now = Date.now()

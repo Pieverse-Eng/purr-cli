@@ -40,7 +40,7 @@ purr <group> <command> [options]
 
 | Group | Description |
 |-------|-------------|
-| `aster` | Aster DEX API signing and on-chain deposits |
+| `aster` | Aster Spot and perpetual orders, account reads and deposits |
 | `bitget` | Bitget Wallet order, transfer, and EVM x402 execution through platform wallet signing |
 | `binance-onchain-pay` | Binance Onchain Pay payment methods, quotes, networks, orders, and order status through the instance-scoped platform broker |
 | `fourmeme` | four.meme BSC login, raised tokens, buy/sell, tax, agent, and token creation flows |
@@ -67,6 +67,23 @@ purr <group> <command> [options]
 
 ### Examples
 
+#### Aster Spot and perpetuals
+
+Use `purr aster managed readiness` for the instance's connected account.
+Copy the returned connection version into `purr aster managed spot` or
+`purr aster managed perp` commands. Keep the same idempotency key from
+preview through submission and `purr aster managed request` recovery.
+
+For a separately authorized external Aster account, `purr aster spot`
+supports the public order book, signed account and order reads, placement
+and cancellation. External futures use `purr aster api` which sends immediately.
+Never switch accounts after denial or an uncertain response.
+
+Managed orders and cancellations and external Spot orders and cancellations
+preview by default. Check the exact terms and obtain owner confirmation
+before adding `--execute true`. Reconcile uncertain outcomes by the original
+ID before any further action. Run each command with `--help` for supported fields.
+
 #### PopDEX depth
 
 Use `purr popdex --help` to check support. Copy the three values from a single
@@ -84,8 +101,13 @@ milliseconds. Stale, incomplete or mismatched books fail closed.
 
 Use `purr popdex status` to check access and `account`, `positions`, `orders`,
 `leverage --symbol <native>` and `position-mode` to inspect the connected account.
-Use `purr popdex order` with the exact inputs listed by `--help` to prepare a
-private review link. Use one UUID v4 per intent and preserve it on retries.
+Use `purr popdex order`, `amend` or `cancel` with the exact inputs listed by
+`purr popdex --help` to prepare a private review link. Outside the production
+API, open relative links on the matching Terminal origin. Use one UUID v4
+per intent and preserve it on retries. Only plain open orders can be
+cancelled. An amendment replaces a plain opening limit by cancelling it
+first. Verify the current remaining quantity and report each stage in the
+original request receipt. The new order can fail after a successful cancel.
 For market orders pass a fresh ask (buy) or bid (sell) as the reference price.
 The owner reviews and confirms in Terminal. Check `purr popdex request --request-id <id>`
 for the journal receipt. A missing receipt does not authorize a second order.

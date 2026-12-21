@@ -15,7 +15,7 @@ import type { StepOutput } from '@pieverseio/purr-core/types'
 //   1. Build an application/x-www-form-urlencoded param string without signature
 //   2. Put that string in EIP-712 Message.msg
 //   3. Sign typed data with the authorized API wallet
-//   4. Call fapi.asterdex.com with all params + signature
+//   4. Send exactly the signed bytes followed by the signature
 // ---------------------------------------------------------------------------
 
 const FAPI_BASE = 'https://fapi.asterdex.com'
@@ -73,6 +73,8 @@ interface WalletSignTypedDataResponse {
   error?: string
 }
 
+const walletRequest = { timeoutMs: 15000, redirect: 'error' as const }
+
 interface PlatformAsterSigner {
   instanceId: string
   signer: string
@@ -103,10 +105,14 @@ async function resolvePlatformAsterSigner(expectedSigner?: string): Promise<Plat
   const { instanceId } = resolveCredentials()
   const expected = expectedSigner ? requireAddress(expectedSigner, 'signer') : undefined
 
-  const ensure = await apiPost<WalletEnsureResponse>(`/v1/instances/${instanceId}/wallet/ensure`, {
-    chainType: 'ethereum',
-    chainId: 56,
-  })
+  const ensure = await apiPost<WalletEnsureResponse>(
+    `/v1/instances/${encodeURIComponent(instanceId)}/wallet/ensure`,
+    {
+      chainType: 'ethereum',
+      chainId: 56,
+    },
+    walletRequest,
+  )
   if (!ensure.ok) {
     throw new Error(ensure.error ?? 'Failed to resolve platform wallet')
   }
@@ -124,16 +130,18 @@ async function signAsterTypedDataWithPlatformWallet(
   signer: string,
 ): Promise<`0x${string}`> {
   const signed = await apiPost<WalletSignTypedDataResponse>(
-    `/v1/instances/${instanceId}/wallet/sign-typed-data`,
+    `/v1/instances/${encodeURIComponent(instanceId)}/wallet/sign-typed-data`,
     {
       ...typedData,
       intent: {
         kind: 'typed_data',
         primaryType: typedData.primaryType,
         verifyingContract: ASTER_EIP712_DOMAIN.verifyingContract,
-        chainId: 'eip155:56',
+        // The wallet lives on BSC, but policy binds intent to the API signing domain.
+        chainId: `eip155:${typedData.domain.chainId}`,
       },
     },
+    walletRequest,
   )
   if (!signed.ok) {
     throw new Error(signed.error ?? 'Failed to sign Aster API request')
@@ -201,27 +209,32 @@ export async function asterApi(args: AsterApiArgs): Promise<unknown> {
     )
   }
 
-  // -- Call API --
-  const allParams: Record<string, string> = {
-    ...signedParams,
-    signature,
-  }
-
+  // Keep the signature outside the encoded, signed message. Order IDs can
+  // exceed Number.MAX_SAFE_INTEGER, so preserve the venue's exact integer.
+  const form = `${typedData.message.msg}&signature=${encodeURIComponent(signature)}`
   const method = args.method.toUpperCase()
-  let res: Response
-
-  if (method === 'GET') {
-    const qs = paramsToString(allParams)
-    res = await fetch(`${base}${args.endpoint}?${qs}`)
-  } else {
-    res = await fetch(`${base}${args.endpoint}`, {
-      method,
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: paramsToString(allParams),
-    })
-  }
-
-  return res.json()
+  const query = method === 'GET' || method === 'DELETE'
+  const response = await fetch(`${base}${args.endpoint}${query ? `?${form}` : ''}`, {
+    method,
+    redirect: 'error',
+    signal: AbortSignal.timeout(10000),
+    ...(query
+      ? {}
+      : {
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: form,
+        }),
+  })
+  const data = JSON.parse(await response.text(), (_key, value, context?: { source?: string }) => {
+    if (typeof value === 'number' && Number.isInteger(value) && !Number.isSafeInteger(value)) {
+      if (!context?.source || !/^-?\d+$/.test(context.source))
+        throw Error('Inexact Aster identifier')
+      return context.source
+    }
+    return value
+  })
+  if (!response.ok && typeof data?.code !== 'number') throw Error('Aster API unavailable')
+  return data
 }
 
 // ---------------------------------------------------------------------------

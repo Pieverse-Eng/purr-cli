@@ -5,6 +5,7 @@ import { configGet, configList, configSet } from '@pieverseio/purr-core/api-clie
 import { executeStepsFromFile, executeStepsFromJson } from '@pieverseio/purr-core/executor'
 import { handleDepsCommand } from './deps.js'
 import { marketArgv } from './market.js'
+import { asterSpotCommand, asterManagedCommand } from './aster-orders.js'
 import { resolveAsterUser } from './aster.js'
 import { requireArgOrFile } from '@pieverseio/purr-core/file-input'
 import { parseJsonCliArg } from '@pieverseio/purr-core/json-input'
@@ -522,6 +523,13 @@ function owsBitgetSigner(
 export async function runPurrCli(options: PurrCliOptions = {}): Promise<void> {
   const [group, command, ...rest] = process.argv.slice(2)
 
+  if (group === 'aster' && (command === 'spot' || command === 'managed')) {
+    const result =
+      command === 'managed' ? await asterManagedCommand(rest) : await asterSpotCommand(rest)
+    console.log(typeof result === 'string' ? result : JSON.stringify(result))
+    return
+  }
+
   if (group === 'injective' || group === 'popdex') {
     const run = group === 'popdex' ? popdexCommand : injectiveCommand
     const result = await run(process.argv.slice(3))
@@ -624,7 +632,7 @@ export async function runPurrCli(options: PurrCliOptions = {}): Promise<void> {
 
 Groups:
   deps              Install pinned skill CLIs for remote agents (install, list)
-  aster             Aster DEX registration + on-chain deposits (ETH, BSC, Arbitrum)
+  aster             Aster Spot, perpetual futures and on-chain deposits (ETH, BSC, Arbitrum)
   balancer          Balancer pool discovery, swaps, and V2/V3 liquidity operations
   bitget           Bitget Wallet order, transfer, and EVM x402 execution through platform wallet signing
   binance-onchain-pay  Binance Onchain Pay fiat on-ramp and order APIs
@@ -747,6 +755,8 @@ Examples:
   purr ows-wallet build-transfer --ows-wallet treasury --to 0x... --amount 0.01 --chain-id 56
   purr ows-wallet build-transfer --ows-wallet treasury --to 0x... --amount 10 --chain-id 56 --token 0x<erc20-contract>
   # then: ows sign send-tx --chain eip155:56 --wallet treasury --tx <unsignedTxHex from above>
+  purr aster managed --help
+  purr aster spot --help
   purr aster api --endpoint /fapi/v3/balance --user 0x...
   purr aster api --method POST --endpoint /fapi/v3/order --user 0x... --symbol BTCUSDT --side BUY --type LIMIT --quantity 0.001 --price 50000 --timeInForce GTC
   purr aster deposit --token 0x... --amount-wei 1000 --wallet 0x... --chain-id 56
@@ -856,7 +866,10 @@ Examples:
         console.log(lighterHelp())
         return
       }
-      await lighterCommand(command, args)
+      await lighterCommand(
+        command,
+        parseStrictNamedArgs(rest, `purr lighter ${command}`, ['yes', 'help']),
+      )
       return
     }
 
@@ -1090,7 +1103,7 @@ Examples:
           })
           break
         default:
-          throw new Error(`Unknown aster command: ${command}. Use: api, deposit`)
+          throw new Error(`Unknown aster command: ${command}. Use: managed, spot, api, deposit`)
       }
       break
     }

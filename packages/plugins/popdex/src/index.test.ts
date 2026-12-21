@@ -78,7 +78,21 @@ const order = [
   '--leverage',
   '2',
 ]
-function agentApi(exitOnly = false) {
+const orderId = '340282366920938463463374607431768211455'
+const cancel = ['cancel', ...order.slice(1, 7), '--order-id', orderId]
+const amend = [
+  'amend',
+  ...order.slice(1).map((v) => (v === 'market' ? 'limit' : v)),
+  '--order-id',
+  orderId,
+  '--remaining-qty',
+  '501.000',
+]
+function agentApi(
+  exitOnly = false,
+  receipt: unknown = { requestId, kind: 'order', status: 'pending' },
+  alter = false,
+) {
   vi.stubEnv('WALLET_API_URL', 'https://platform.test')
   vi.stubEnv('WALLET_API_TOKEN', 'test')
   vi.stubEnv('INSTANCE_ID', 'own')
@@ -96,14 +110,24 @@ function agentApi(exitOnly = false) {
       if (url.pathname === `${root}account/positions`)
         return Response.json({ ok: true, data: [{ symbol: 'kPEPEUSDT' }] })
       if (url.pathname === `${root}requests/${requestId}`)
-        return Response.json({ ok: true, data: { requestId, kind: 'order', status: 'pending' } })
+        return Response.json({ ok: true, data: receipt })
+      if (
+        url.pathname === `${root}account/orders` &&
+        !url.searchParams.has('cursor') &&
+        url.searchParams.get('symbol') === 'kPEPEUSDT'
+      )
+        return Response.json({
+          ok: true,
+          data: [{ orderId, remainingQty: '501.000' }],
+        })
     }
     if (init.method === 'POST' && url.pathname === `${root}order`) {
       const body = JSON.parse(String(init.body))
       if (
         body.order.symbol !== 'kPEPEUSDT' ||
-        body.order.quantity !== '500' ||
-        body.order.expectedLeverage !== 2 ||
+        (body.order.kind === 'order' &&
+          (body.order.quantity !== '500' || body.order.expectedLeverage !== 2)) ||
+        (body.order.kind === 'cancel' && body.order.orderId !== orderId) ||
         body.confirmCoachOrder
       )
         return new Response(null, { status: 400 })
@@ -111,6 +135,9 @@ function agentApi(exitOnly = false) {
         ok: true,
         data: {
           ...body,
+          ...(alter && {
+            order: { ...body.order, replace: { ...body.order.replace, remainingQty: '501' } },
+          }),
           agentId: 'linked-account',
           proposal: 'a'.repeat(60),
           status: 'requires_confirmation',
@@ -131,13 +158,65 @@ describe('PopDEX connected account', () => {
       requestId,
       mode: 'live',
       status: 'requires_confirmation',
-      reviewUrl: `https://pieverse.io/beta/pawpilot?agentId=linked-account&market=popdex%3Aperp%3AkPEPEUSDT&popdexReview=${'a'.repeat(60)}`,
+      order: { timeInForce: 'IOC', slippageBps: 50 },
+      reviewUrl: `/beta/pawpilot?agentId=linked-account&market=popdex%3Aperp%3AkPEPEUSDT&popdexReview=${'a'.repeat(60)}`,
     })
     expect(await popdexCommand(['request', '--request-id', requestId])).toMatchObject({
       data: { requestId, status: 'pending' },
     })
     await expect(popdexCommand(['orders'])).rejects.toThrow('unsupported')
   })
+  it('rejects unsupported pagination and retains exact native order identity and reviewed remainder across an amendment', async () => {
+    agentApi()
+    await expect(popdexCommand(['orders', '--cursor', 'next'])).rejects.toThrow()
+    expect(await popdexCommand(['orders', '--symbol', 'kPEPEUSDT'])).toMatchObject({
+      data: [{ orderId, remainingQty: '501.000' }],
+      completeness: 'snapshot',
+    })
+    expect(await popdexCommand(amend)).toMatchObject({
+      requestId,
+      status: 'requires_confirmation',
+      order: {
+        type: 'limit',
+        timeInForce: 'GTC',
+        quantity: '500',
+        replace: { kind: 'cancel', orderId, remainingQty: '501.000' },
+      },
+    })
+    agentApi(false, undefined, true)
+    await expect(popdexCommand(amend)).rejects.toThrow('invalid response')
+    await expect(popdexCommand(order)).rejects.toThrow('invalid response')
+  })
+
+  it('allows a plain cancel during exit-only but never an opening replacement', async () => {
+    agentApi(true, { requestId, kind: 'cancel', status: 'completed', orderId })
+    expect(await popdexCommand(cancel)).toMatchObject({
+      status: 'requires_confirmation',
+      order: { kind: 'cancel', orderId },
+    })
+    expect(await popdexCommand(['request', '--request-id', requestId])).toMatchObject({
+      data: { kind: 'cancel', status: 'completed', orderId },
+    })
+    await expect(popdexCommand(amend)).rejects.toThrow('Live order review unavailable')
+  })
+
+  it('distinguishes an unfinished replacement from a completed cancellation', async () => {
+    const replacement = {
+      requestId: 'dc7bc46e-f553-4f37-ba45-b5948bcee2bf',
+      orderId,
+      stage: 'cancelled',
+    }
+    const receipt = { requestId, kind: 'order', status: 'failed', replacement }
+    agentApi(false, receipt)
+    expect(await popdexCommand(['request', '--request-id', requestId])).toMatchObject({
+      data: receipt,
+    })
+    agentApi(false, { ...receipt, status: 'completed' })
+    await expect(popdexCommand(['request', '--request-id', requestId])).rejects.toThrow(
+      'invalid response',
+    )
+  })
+
   it('keeps risk exits available while refusing new exposure in exit-only mode', async () => {
     agentApi(true)
     await expect(popdexCommand(order)).rejects.toThrow('Live order review unavailable')
@@ -156,7 +235,17 @@ describe('PopDEX connected account', () => {
       ['--confirm'],
     ])
       await expect(popdexCommand([...order, ...extra])).rejects.toThrow(/Usage/)
-    await expect(popdexCommand(['request', '--request-id', '../submit'])).rejects.toThrow(/Usage/)
+    for (const invalid of [
+      [...cancel, '--price', '1'],
+      [...cancel.slice(0, -1), String(1n << 128n)],
+      [...order, '--order-id', orderId],
+      [...amend, '--reduce-only'],
+      amend.slice(0, -2),
+      amend.map((v) => (v === 'limit' ? 'market' : v)),
+      [...cancel, '--execute'],
+      ['request', '--request-id', '../submit'],
+    ])
+      await expect(popdexCommand(invalid)).rejects.toThrow(/Usage/)
   })
 })
 

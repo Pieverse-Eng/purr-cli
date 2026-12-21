@@ -4,21 +4,27 @@ import {
   ApiClientError,
   resolveCredentials,
 } from '@pieverseio/purr-core/api-client'
-import { parseArgs } from 'node:util'
+import { isDeepStrictEqual, parseArgs } from 'node:util'
 
-export const commands = `purr popdex status | account | positions | orders | position-mode
+export const commands = `purr popdex status | account | position-mode
+purr popdex positions | orders [--symbol <native>]
 purr popdex leverage --symbol <native>
 purr popdex order --request-id <uuid-v4> --instrument-id <popdex:perp:SYMBOL> --market-id <symbolId>
   --side buy|sell --type market|limit --quantity <native> --price <reference-or-limit>
   --leverage <current> --margin cross|isolated --position-side both|long|short [--reduce-only]
+purr popdex amend <same flags as order for an opening limit> --order-id <id> --remaining-qty <current>
+purr popdex cancel --request-id <uuid-v4> --instrument-id <popdex:perp:SYMBOL> --market-id <symbolId> --order-id <id>
 purr popdex request --request-id <uuid-v4>
 
-Order creates a Live review link only. Reuse the same request ID on retries.
+Order, amend (cancel then place) and cancel create Live reviews only.
+Plain orders only. Market uses IOC with 50 bps slippage. Limit uses GTC. Reuse the same request ID on retries.
 Only the owner can confirm in Terminal. For Paper use the Terminal Paper tools.`
 const usage = `Usage: ${commands}`
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const native = /^[a-zA-Z0-9_.-]{1,60}USDT$/
 const positive = (s: string) => /^\d{1,18}(\.\d{1,18})?$/.test(s) && Number(s) > 0
+const validOrderId = (value: unknown): value is string =>
+  typeof value === 'string' && /^[1-9]\d{0,38}$/.test(value) && BigInt(value) < 1n << 128n
 const str = { type: 'string' } as const
 const readPaths = new Map([
   ['status', 'status'],
@@ -31,9 +37,24 @@ const readPaths = new Map([
 function parse(command: string, args: string[]) {
   const path = readPaths.get(command)
   if (path && !args.length) return { path }
+  if (path && (command === 'orders' || command === 'positions')) {
+    const { values, tokens } = parseArgs({
+      args,
+      tokens: true,
+      strict: true,
+      options: { symbol: str },
+    })
+    if (
+      tokens.length !== Object.keys(values).length ||
+      (values.symbol !== undefined && !native.test(values.symbol))
+    )
+      throw Error(usage)
+    const query = new URLSearchParams(values)
+    return { path: `${path}?${query}` }
+  }
   if (command === 'leverage' && args.length === 2 && args[0] === '--symbol' && native.test(args[1]))
     return { path: `account/futures-leverage?symbol=${args[1]}` }
-  if (!['order', 'request'].includes(command)) throw Error(usage)
+  if (!['order', 'amend', 'cancel', 'request'].includes(command)) throw Error(usage)
   if (command === 'request') {
     if (args.length !== 2 || args[0] !== '--request-id' || !uuid.test(args[1])) throw Error(usage)
     return { path: `requests/${args[1]}`, requestId: args[1] }
@@ -46,6 +67,8 @@ function parse(command: string, args: string[]) {
       'request-id': str,
       'instrument-id': str,
       'market-id': str,
+      'order-id': str,
+      'remaining-qty': str,
       side: str,
       type: str,
       quantity: str,
@@ -68,7 +91,32 @@ function parse(command: string, args: string[]) {
     !native.test(symbol) ||
     marketKey !== `popdex:perp:${symbol}` ||
     !symbolId ||
-    !/^[1-9]\d{0,15}$/.test(symbolId) ||
+    !/^[1-9]\d{0,4}$/.test(symbolId) ||
+    Number(symbolId) > 65535
+  )
+    throw Error(usage)
+  const orderId = v['order-id']
+  const remainingQty = v['remaining-qty']
+  if (command === 'cancel') {
+    if (tokens.length !== 4 || !validOrderId(orderId)) throw Error(usage)
+    return {
+      path: 'order',
+      body: { requestId, marketKey, symbolId, order: { kind: 'cancel' as const, symbol, orderId } },
+    }
+  }
+  let replace: { kind: 'cancel'; orderId: string; remainingQty: string } | undefined
+  if (command === 'amend') {
+    if (
+      !validOrderId(orderId) ||
+      !remainingQty ||
+      !positive(remainingQty) ||
+      v.type !== 'limit' ||
+      v['reduce-only']
+    )
+      throw Error(usage)
+    replace = { kind: 'cancel', orderId, remainingQty }
+  } else if (orderId !== undefined || remainingQty !== undefined) throw Error(usage)
+  if (
     !v.quantity ||
     !positive(v.quantity) ||
     !v.price ||
@@ -93,7 +141,8 @@ function parse(command: string, args: string[]) {
       marketKey,
       symbolId,
       order: {
-        kind: 'order',
+        kind: 'order' as const,
+        ...(replace && { replace }),
         symbol,
         type: v.type,
         side: v.side,
@@ -108,9 +157,33 @@ function parse(command: string, args: string[]) {
     },
   }
 }
-type Result = { ok: boolean; data?: unknown; cursor?: string | null }
+type Result = { ok: boolean; data?: unknown }
 const row = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
+function validReplacement(value: unknown, receipt: Record<string, unknown>) {
+  if (
+    receipt.kind !== 'order' ||
+    !row(value) ||
+    !validOrderId(value.orderId) ||
+    typeof value.requestId !== 'string' ||
+    !uuid.test(value.requestId) ||
+    value.requestId === receipt.requestId
+  )
+    return false
+  switch (value.stage) {
+    case 'cancel_failed':
+    case 'cancelled':
+    case 'failed':
+      return receipt.status === 'failed'
+    case 'cancelling':
+    case 'submitting':
+      return receipt.status === 'pending' || receipt.status === 'unknown'
+    case 'completed':
+      return receipt.status === 'completed'
+    default:
+      return false
+  }
+}
 export async function tradingCommand([command, ...args]: string[]) {
   let selected: ReturnType<typeof parse>
   try {
@@ -118,7 +191,7 @@ export async function tradingCommand([command, ...args]: string[]) {
   } catch {
     throw Error(usage)
   }
-  const { instanceId } = resolveCredentials()
+  const { instanceId, apiUrl } = resolveCredentials()
   const base = `/v1/instances/${encodeURIComponent(instanceId)}/popdex/agent/`
   const unavailable = Error('Live order review unavailable')
   const options = { timeoutMs: 10000, redirect: 'error' as const }
@@ -132,7 +205,7 @@ export async function tradingCommand([command, ...args]: string[]) {
         status.data.account !== true ||
         status.data.prepare !== true ||
         typeof status.data.exitOnly !== 'boolean' ||
-        (status.data.exitOnly && !body.order.reduceOnly)
+        (status.data.exitOnly && body.order.kind === 'order' && !body.order.reduceOnly)
       )
         throw unavailable
     }
@@ -150,26 +223,34 @@ export async function tradingCommand([command, ...args]: string[]) {
         data.symbolId !== body.symbolId ||
         typeof data.agentId !== 'string' ||
         !/^[a-zA-Z0-9_-]{1,128}$/.test(data.agentId) ||
-        !row(data.order) ||
-        !Object.entries(body.order).every(
-          ([key, value]) => row(data.order) && data.order[key] === value,
-        ) ||
+        !isDeepStrictEqual(data.order, body.order) ||
         typeof data.expiresAt !== 'number' ||
+        !Number.isSafeInteger(data.expiresAt) ||
         data.expiresAt <= Date.now() ||
         typeof data.proposal !== 'string' ||
         !/^[A-Za-z0-9_-]{40,2048}$/.test(data.proposal)
       )
         throw Error()
-      const url = new URL('https://pieverse.io/beta/pawpilot')
-      url.searchParams.set('agentId', data.agentId)
-      url.searchParams.set('market', body.marketKey)
-      url.searchParams.set('popdexReview', data.proposal)
+      // Only the canonical public API identifies a production Terminal.
+      // A local wallet proxy or preview must stay on the caller's own origin.
+      const origin = /^https:\/\/purr\.pieverse\.io\/?$/.test(apiUrl) ? 'https://pieverse.io' : ''
+      const query = new URLSearchParams({
+        agentId: data.agentId,
+        market: body.marketKey,
+        popdexReview: data.proposal,
+      })
+      const order = body.order
       return {
         ...body,
+        // The order wire format carries a compatibility GTC even for market.
+        order:
+          order.kind === 'order' && order.type === 'market'
+            ? { ...order, timeInForce: 'IOC', slippageBps: 50 }
+            : order,
         mode: 'live',
         status: data.status,
         expiresAt: data.expiresAt,
-        reviewUrl: url.href,
+        reviewUrl: `${origin}/beta/pawpilot?${query}`,
       }
     }
     if (
@@ -182,14 +263,19 @@ export async function tradingCommand([command, ...args]: string[]) {
       throw Error()
     if (
       command === 'request' &&
-      (!row(data) || data.requestId !== selected.requestId || data.kind !== 'order')
+      (!row(data) ||
+        data.requestId !== selected.requestId ||
+        (data.kind !== 'order' && data.kind !== 'cancel') ||
+        typeof data.status !== 'string' ||
+        !['pending', 'unknown', 'completed', 'failed'].includes(data.status) ||
+        (data.replacement !== undefined && !validReplacement(data.replacement, data)))
     )
       throw Error()
     return {
       venue: 'popdex',
       mode: 'live',
       data,
-      ...(result.cursor ? { cursor: result.cursor } : {}),
+      ...(command === 'positions' || command === 'orders' ? { completeness: 'snapshot' } : {}),
     }
   } catch (error) {
     if (error === unavailable) throw error

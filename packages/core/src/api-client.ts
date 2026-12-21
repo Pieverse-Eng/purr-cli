@@ -177,7 +177,16 @@ function requestSignal(timeoutMs: number | undefined): AbortSignal | undefined {
   return timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs)
 }
 
-export async function apiGet<T = unknown>(
+export function apiGet<T = unknown>(path: string, options: ApiRequestOptions = {}) {
+  return apiQuery<T>('GET', path, options)
+}
+
+export function apiDelete<T = unknown>(path: string, options: ApiRequestOptions = {}) {
+  return apiQuery<T>('DELETE', path, options)
+}
+
+async function apiQuery<T>(
+  method: 'GET' | 'DELETE',
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<T> {
@@ -185,13 +194,14 @@ export async function apiGet<T = unknown>(
   const url = `${apiUrl.replace(/\/$/, '')}${path}`
 
   const res = await fetch(url, {
-    method: 'GET',
+    method,
     headers: {
       Authorization: `Bearer ${apiToken}`,
       'Content-Type': 'application/json',
       ...options.headers,
     },
     signal: requestSignal(options.timeoutMs),
+    redirect: options.redirect,
     keepalive: options.keepalive,
   })
 
@@ -199,7 +209,7 @@ export async function apiGet<T = unknown>(
     const body = await res.text()
     throw new ApiClientError({
       status: res.status,
-      method: 'GET',
+      method,
       path,
       bodyText: body,
       body: parseErrorBody(body),

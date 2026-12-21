@@ -648,7 +648,7 @@ Groups:
   market            Public trending tokens and their most liquid active pool
   hyperliquid       Hyperliquid account, market data, orders, transfers, deposits, and withdrawals
   lighter           Lighter account, market data, orders, deposits, and withdrawals
-  popdex            PopDEX USDT perpetual order books (read only)
+  popdex            PopDEX USDT perpetual books, account, order review and receipts
   injective         Injective mainnet markets, account, native trading and RFQ
   orderly           Orderly managed-wallet perpetuals: market data, assets, orders, positions, and TP/SL
   execute           Execute on-chain steps from a JSON file

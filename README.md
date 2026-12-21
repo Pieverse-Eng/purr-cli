@@ -51,7 +51,7 @@ purr <group> <command> [options]
 | `lista` | Lista DAO vault listing, deposit, redeem, and withdraw builders |
 | `pieverse` | Pieverse campaign flows and PIEVERSE staking on Ethereum and BNB Chain |
 | `hyperliquid` | Hyperliquid account, market data, orders, transfers, deposits, and withdrawals through the platform TEE wallet |
-| `popdex` | PopDEX USDT perpetual order books using exact native identifiers from the Terminal directory |
+| `popdex` | PopDEX USDT perpetual depth, account, order review and receipts |
 | `injective` | Injective market/account reads, native perpetual/Spot orders and RFQ through the platform backend |
 | `pns` | Resolve Pie Name Service handles to instance wallet addresses |
 | `wallet` | Platform managed-wallet address, balance, sign, sign-typed-data, sign-okx-x402, sign-transaction, transfer, abi-call, Robinhood/Arc/Soneium Uniswap, and Sui (transfer, Cetus swap, execute) operations |
@@ -79,6 +79,17 @@ purr popdex book --instrument-id <instrumentId> --base <base> --market-id <marke
 This Platform read requires no PopDEX exchange account. It returns up to 20
 levels per side in native units with observation and source timestamps in
 milliseconds. Stale, incomplete or mismatched books fail closed.
+
+#### PopDEX Live orders
+
+Use `purr popdex status` to check access and `account`, `positions`, `orders`,
+`leverage --symbol <native>` and `position-mode` to inspect the connected account.
+Use `purr popdex order` with the exact inputs listed by `--help` to prepare a
+private review link. Use one UUID v4 per intent and preserve it on retries.
+For market orders pass a fresh ask (buy) or bid (sell) as the reference price.
+The owner reviews and confirms in Terminal. Check `purr popdex request --request-id <id>`
+for the journal receipt. A missing receipt does not authorize a second order.
+Paper trades use the Terminal Paper workflow.
 
 #### Injective reads
 

@@ -1,11 +1,14 @@
 import { ApiClientError, apiGet } from '@pieverseio/purr-core/api-client'
+import { commands, tradingCommand } from './trading'
 import { parseArgs } from 'node:util'
 
 const usage = `Usage: purr popdex book --instrument-id <popdex:perp:SYMBOL> --base <BASE> --market-id <symbolId>
 
 Read up to 20 levels of a PopDEX USDT perpetual in native units.
 Copy all three identifiers from the same discover_markets result. Case matters.
-This command requires Platform access but no exchange account.`
+This command requires Platform access but no exchange account.
+
+${commands}`
 
 const maxBookAgeMs = 30_000
 type Row = Record<string, unknown>
@@ -60,7 +63,7 @@ function selectors(args: string[]) {
 export async function popdexCommand(argv: string[]) {
   if (!argv.length || (argv.length === 1 && ['help', '--help', '-h'].includes(argv[0])))
     return usage
-  if (argv[0] !== 'book') throw new Error(usage)
+  if (argv[0] !== 'book') return tradingCommand(argv)
   const { instrumentId, marketId, base } = selectors(argv.slice(1))
   const query = new URLSearchParams({ underlying: base, instrumentId, levels: '20' })
   const result = await apiGet(`/v1/market-data/orderbook?${query}`, { timeoutMs: 10000 }).catch(

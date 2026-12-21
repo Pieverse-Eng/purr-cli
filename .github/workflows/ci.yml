@@ -21,7 +21,7 @@ jobs:
       - run: bun install --frozen-lockfile
 
       - name: Lint & format
-        run: bunx @biomejs/biome check packages/ tests/ scripts/
+        run: bunx @biomejs/biome@2.6.10 check packages/ tests/ scripts/
 
       - name: Typecheck
         run: bun run typecheck

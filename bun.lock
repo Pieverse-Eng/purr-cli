@@ -115,7 +115,7 @@
     },
     "packages/plugins/popdex": {
       "name": "@pieverseio/purr-plugin-popdex",
-      "version": "0.2.74",
+      "version": "0.2.75",
       "dependencies": {
         "@pieverseio/purr-core": "workspace:*",
       },

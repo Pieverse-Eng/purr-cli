@@ -86,7 +86,7 @@ describe('asterApi', () => {
           kind: 'typed_data',
           primaryType: 'Message',
           verifyingContract: ASTER_DOMAIN.verifyingContract,
-          chainId: 'eip155:56',
+          chainId: 'eip155:1666',
         })
         return jsonResponse({
           ok: true,

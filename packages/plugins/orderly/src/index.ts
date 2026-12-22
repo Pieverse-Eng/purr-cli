@@ -747,7 +747,13 @@ function orderFromArgs(args: Record<string, string>): JsonRecord {
     throw new OrderlyCliError('--side must be BUY or SELL')
   if (type !== 'MARKET' && type !== 'ASK' && type !== 'BID')
     order.order_price = positiveDecimal(required(args, 'price'), 'price')
-  if (args['reduce-only'] !== undefined) order.reduce_only = args['reduce-only'] === 'true'
+  else if (args.price !== undefined)
+    throw new OrderlyCliError(`--price is not supported for ${type}`)
+  if (args['reduce-only'] !== undefined) {
+    if (!['true', 'false'].includes(args['reduce-only']))
+      throw new OrderlyCliError('--reduce-only must be true or false')
+    order.reduce_only = args['reduce-only'] === 'true'
+  }
   if (args['client-order-id']) order.client_order_id = args['client-order-id']
   return order
 }
@@ -836,8 +842,19 @@ async function createAlgo(args: Record<string, string>): Promise<void> {
   const requested = marginModeArg(args)
   const side = required(args, 'side').toUpperCase()
   const quantity = positiveDecimal(required(args, 'quantity'), 'quantity')
+  if (side !== 'BUY' && side !== 'SELL') throw new OrderlyCliError('--side must be BUY or SELL')
+  if (
+    args['take-profit'] !== undefined &&
+    args['stop-loss'] !== undefined &&
+    compareDecimals(
+      positiveDecimal(args['take-profit'], 'take-profit'),
+      positiveDecimal(args['stop-loss'], 'stop-loss'),
+    ) !== (side === 'SELL' ? 1 : -1)
+  ) {
+    throw new OrderlyCliError('Take-profit and stop-loss conflict with the exit side')
+  }
   const children: JsonRecord[] = []
-  if (args['take-profit'])
+  if (args['take-profit'] !== undefined)
     children.push({
       symbol,
       algo_type: 'TAKE_PROFIT',
@@ -846,7 +863,7 @@ async function createAlgo(args: Record<string, string>): Promise<void> {
       trigger_price: positiveDecimal(args['take-profit'], 'take-profit'),
       reduce_only: true,
     })
-  if (args['stop-loss'])
+  if (args['stop-loss'] !== undefined)
     children.push({
       symbol,
       algo_type: 'STOP_LOSS',

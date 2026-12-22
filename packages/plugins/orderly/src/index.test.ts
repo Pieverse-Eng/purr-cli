@@ -563,6 +563,33 @@ describe('Orderly API contracts', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it('refuses to drop a market price or a malformed reduction flag and rejects reversed exit protection', async () => {
+    mockWallets()
+    const order = {
+      symbol: 'PERP_BTC_USDC',
+      side: 'SELL',
+      quantity: '0.1',
+      type: 'MARKET',
+      execute: 'true',
+    }
+    await expect(orderlyCommand('order-create', { ...order, price: '60000' })).rejects.toThrow(
+      '--price',
+    )
+    await expect(
+      orderlyCommand('order-create', { ...order, 'reduce-only': 'treu' }),
+    ).rejects.toThrow('--reduce-only')
+    await expect(
+      orderlyCommand('algo-create', {
+        symbol: order.symbol,
+        side: order.side,
+        quantity: order.quantity,
+        'take-profit': '60000',
+        'stop-loss': '70000',
+        execute: 'true',
+      }),
+    ).rejects.toThrow('exit side')
+  })
+
   it('creates a STOP root order for take-profit only', async () => {
     mockWallets()
     mockMarket()

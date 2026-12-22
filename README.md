@@ -40,7 +40,7 @@ purr <group> <command> [options]
 
 | Group | Description |
 |-------|-------------|
-| `aster` | Aster DEX API signing and on-chain deposits |
+| `aster` | Aster Spot and perpetual orders, account reads and deposits |
 | `bitget` | Bitget Wallet order, transfer, and EVM x402 execution through platform wallet signing |
 | `binance-onchain-pay` | Binance Onchain Pay payment methods, quotes, networks, orders, and order status through the instance-scoped platform broker |
 | `fourmeme` | four.meme BSC login, raised tokens, buy/sell, tax, agent, and token creation flows |
@@ -51,6 +51,7 @@ purr <group> <command> [options]
 | `lista` | Lista DAO vault listing, deposit, redeem, and withdraw builders |
 | `pieverse` | Pieverse campaign flows and PIEVERSE staking on Ethereum and BNB Chain |
 | `hyperliquid` | Hyperliquid account, market data, orders, transfers, deposits, and withdrawals through the platform TEE wallet |
+| `popdex` | PopDEX USDT perpetual depth, account, order review and receipts |
 | `injective` | Injective market/account reads, native perpetual/Spot orders and RFQ through the platform backend |
 | `pns` | Resolve Pie Name Service handles to instance wallet addresses |
 | `wallet` | Platform managed-wallet address, balance, sign, sign-typed-data, sign-okx-x402, sign-transaction, transfer, abi-call, Robinhood/Arc/Soneium Uniswap, and Sui (transfer, Cetus swap, execute) operations |
@@ -65,6 +66,52 @@ purr <group> <command> [options]
 | `version` | Print the CLI version |
 
 ### Examples
+
+#### Aster Spot and perpetuals
+
+Use `purr aster managed readiness` for the instance's connected account.
+Copy the returned connection version into `purr aster managed spot` or
+`purr aster managed perp` commands. Keep the same idempotency key from
+preview through submission and `purr aster managed request` recovery.
+
+For a separately authorized external Aster account, `purr aster spot`
+supports the public order book, signed account and order reads, placement
+and cancellation. External futures use `purr aster api` which sends immediately.
+Never switch accounts after denial or an uncertain response.
+
+Managed orders and cancellations and external Spot orders and cancellations
+preview by default. Check the exact terms and obtain owner confirmation
+before adding `--execute true`. Reconcile uncertain outcomes by the original
+ID before any further action. Run each command with `--help` for supported fields.
+
+#### PopDEX depth
+
+Use `purr popdex --help` to check support. Copy the three values from a single
+`discover_markets` result for PopDEX perpetuals. Preserve the native base case.
+
+```sh
+purr popdex book --instrument-id <instrumentId> --base <base> --market-id <marketId>
+```
+
+This Platform read requires no PopDEX exchange account. It returns up to 20
+levels per side in native units with observation and source timestamps in
+milliseconds. Stale, incomplete or mismatched books fail closed.
+
+#### PopDEX Live orders
+
+Use `purr popdex status` to check access and `account`, `positions`, `orders`,
+`leverage --symbol <native>` and `position-mode` to inspect the connected account.
+Use `purr popdex order`, `amend` or `cancel` with the exact inputs listed by
+`purr popdex --help` to prepare a private review link. Outside the production
+API, open relative links on the matching Terminal origin. Use one UUID v4
+per intent and preserve it on retries. Only plain open orders can be
+cancelled. An amendment replaces a plain opening limit by cancelling it
+first. Verify the current remaining quantity and report each stage in the
+original request receipt. The new order can fail after a successful cancel.
+For market orders pass a fresh ask (buy) or bid (sell) as the reference price.
+The owner reviews and confirms in Terminal. Check `purr popdex request --request-id <id>`
+for the journal receipt. A missing receipt does not authorize a second order.
+Paper trades use the Terminal Paper workflow.
 
 #### Injective reads
 

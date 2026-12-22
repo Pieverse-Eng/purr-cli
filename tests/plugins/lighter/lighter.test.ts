@@ -224,6 +224,33 @@ describe('lighter plugin', () => {
     expect(JSON.parse(mock.mock.calls[1][1].body)).toMatchObject({ orderIndex })
   })
 
+  it('refuses a wider cancel or amendment when unsupported terms would be silently dropped', async () => {
+    const target = { 'market-id': '0', 'order-index': '577305177111181113' }
+    const modify = { ...target, size: '0.01', price: '3000' }
+    await expect(lighterCommand('modify', { ...modify, 'reduce-only': 'true' })).rejects.toThrow(
+      'Unsupported',
+    )
+    await expect(lighterCommand('modify', { ...modify, orderIndex: '2' })).rejects.toThrow(
+      'duplicate',
+    )
+    await expect(lighterCommand('modify', { ...modify, 'market-type': 'spot' })).rejects.toThrow(
+      '--market-type',
+    )
+    await expect(lighterCommand('cancel-all', target)).rejects.toThrow('Unsupported')
+    await expect(lighterCommand('modify', { ...modify, 'body-json': '{}' })).rejects.toThrow(
+      'combine',
+    )
+    await expect(
+      lighterCommand('order', {
+        'market-id': '0',
+        size: '0.01',
+        price: '3000',
+        side: 'sell',
+        'stop-loss-trigger': '3210',
+      }),
+    ).rejects.toThrow('Unsupported')
+  })
+
   it('passes large trade order indexes as query strings', async () => {
     const mock = mockFetch({ ok: true, data: { trades: [] } })
     vi.spyOn(console, 'log').mockImplementation(() => undefined)

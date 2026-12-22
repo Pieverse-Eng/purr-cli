@@ -1,6 +1,6 @@
 {
   "name": "@pieverseio/purr-cli-internal",
-  "version": "0.2.74",
+  "version": "0.2.75",
   "type": "module",
   "private": true,
   "exports": {
@@ -17,6 +17,7 @@
     "@pieverseio/purr-plugin-injective": "workspace:*",
     "@pieverseio/purr-plugin-lighter": "workspace:*",
     "@pieverseio/purr-plugin-orderly": "workspace:*",
+    "@pieverseio/purr-plugin-popdex": "workspace:*",
     "@pieverseio/purr-plugin-ows": "workspace:*",
     "@pieverseio/purr-plugin-pieverse-card": "workspace:*",
     "@pieverseio/purr-plugin-pns": "workspace:*",

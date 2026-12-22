@@ -107,7 +107,7 @@ Write commands:
   place-orders (--market-id <id> | --market <symbol> [--market-type perp|spot]) --side buy|sell --size <amount> --price <price> [--type <type>] [--time-in-force ioc|gtt|postOnly] [--reduce-only true|false] [non-IOC: --expires-in <duration> | --expires-at <iso> | --order-expiry <unix-ms>]
   cancel (--market-id <id> | --market <symbol> [--market-type perp|spot]) --order-index <id>
   cancel-all [--time-in-force immediate|scheduled|abortScheduled] [--time <unix-ms>]
-  modify (--market-id <id> | --market <symbol> [--market-type perp|spot]) --order-index <id> --size <amount> --price <price>
+  modify (--market-id <id> | --market <symbol> [--market-type perp|spot]) --order-index <id> --size <amount> --price <price> [--trigger-price <price>]
   update-leverage (--market-id <id> | --market <symbol> [--market-type perp]) (--leverage <n> | --initial-margin-fraction <n>) [--margin-mode cross|isolated]
   update-margin (--market-id <id> | --market <symbol> [--market-type perp]) --amount <amount> --direction add|remove
   withdraw --amount <USDC> [--yes]
@@ -771,6 +771,70 @@ function explicitOrderExpiryBody(args: Record<string, string>): JsonRecord {
   return {}
 }
 
+// An amendment cannot change side, product or reduce-only. Reject unsupported
+// instructions before resolving the market or sending a different operation.
+const marketFlags = ['market-id', 'market', 'market-type']
+const orderFlags = [
+  ...marketFlags,
+  'size',
+  'price',
+  'type',
+  'side',
+  'reduce-only',
+  'time-in-force',
+  'client-order-index',
+  'expires-in',
+  'expires-at',
+  'order-expiry',
+  'trigger-price',
+]
+const supportedFlags = new Map([
+  ['order', orderFlags],
+  ['place-orders', orderFlags],
+  [
+    'bracket-order',
+    [
+      ...orderFlags,
+      'stop-loss-trigger',
+      'stop-loss-price',
+      'take-profit-trigger',
+      'take-profit-price',
+      'slippage-bps',
+    ],
+  ],
+  ['cancel-all', ['time', 'time-in-force']],
+  ['cancel', [...marketFlags, 'order-index']],
+  ['modify', [...marketFlags, 'order-index', 'size', 'price', 'trigger-price']],
+])
+
+function validateOrderFlags(command: string, args: Record<string, string>) {
+  const flags = supportedFlags.get(command)
+  if (!flags) return
+  if (hasBodyInput(args)) {
+    if (Object.keys(args).length !== 1)
+      throw Error('Do not combine Lighter order flags with a body')
+    return
+  }
+  const allowed = new Map<string, string>()
+  for (const key of [...flags, 'price-protection']) {
+    allowed.set(key, key)
+    allowed.set(
+      key.replace(/-([a-z])/g, (_, c) => c.toUpperCase()),
+      key,
+    )
+  }
+  if (allowed.has('market')) allowed.set('symbol', 'market')
+  const seen = new Set<string>()
+  for (const name of Object.keys(args)) {
+    const key = allowed.get(name)
+    if (!key || seen.has(key))
+      throw Error(`Unsupported or duplicate --${name} for Lighter ${command}`)
+    seen.add(key)
+  }
+  if (seen.has('market-id') && seen.has('market-type'))
+    throw Error('Use --market-type with --market, or pass the verified --market-id alone')
+}
+
 function writeBody(command: string, args: Record<string, string>): JsonRecord {
   if (hasBodyInput(args)) return readBody(args)
 
@@ -840,12 +904,12 @@ function writeBody(command: string, args: Record<string, string>): JsonRecord {
       return {
         entry,
         stopLoss: {
-          triggerPrice: requireArg(args, 'stop-loss-trigger'),
-          price: requireArg(args, 'stop-loss-price'),
+          triggerPrice: requireArg(args, 'stop-loss-trigger', 'stopLossTrigger'),
+          price: requireArg(args, 'stop-loss-price', 'stopLossPrice'),
         },
         takeProfit: {
-          triggerPrice: requireArg(args, 'take-profit-trigger'),
-          price: requireArg(args, 'take-profit-price'),
+          triggerPrice: requireArg(args, 'take-profit-trigger', 'takeProfitTrigger'),
+          price: requireArg(args, 'take-profit-price', 'takeProfitPrice'),
         },
       }
     }
@@ -997,6 +1061,7 @@ export async function lighterCommand(
     return
   }
 
+  validateOrderFlags(command, args)
   const resolvedArgs = await resolveMarketArgs(command, args)
   if (command === 'markets' || command === 'order-books') {
     printJson(await getPublicLighterMarkets(readQueryArgs(command, resolvedArgs)))

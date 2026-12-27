@@ -1,6 +1,11 @@
 import { apiPost, resolveCredentials } from '@pieverseio/purr-core/api-client'
 import { isNative, parseChainId } from '@pieverseio/purr-core/shared'
-import { SOLANA_CHAIN_ID, chainNameToId, resolveToken } from '@pieverseio/purr-core/token-registry'
+import {
+  SOLANA_CHAIN_ID,
+  walletChainArgs,
+  chainNameToId,
+  resolveToken,
+} from '@pieverseio/purr-core/token-registry'
 import {
   SUI_NETWORK,
   isSuiSelection,
@@ -27,8 +32,9 @@ interface WalletTransferResponse {
 }
 
 export async function executeWalletTransfer(
-  args: Record<string, string>,
+  input: Record<string, string>,
 ): Promise<WalletTransferData> {
+  const args = walletChainArgs(input)
   const { instanceId } = resolveCredentials()
 
   const to = args.to

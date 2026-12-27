@@ -2,6 +2,7 @@ import { apiGet, resolveCredentials } from '@pieverseio/purr-core/api-client'
 import { isNative } from '@pieverseio/purr-core/shared'
 import {
   SOLANA_CHAIN_ID,
+  walletChainArgs,
   chainNameToId,
   inferChainId,
   resolveToken,
@@ -24,7 +25,8 @@ interface WalletBalanceResponse {
   error?: string
 }
 
-export async function walletBalance(args: Record<string, string>): Promise<void> {
+export async function walletBalance(input: Record<string, string>): Promise<void> {
+  const args = walletChainArgs(input)
   const { instanceId } = resolveCredentials()
 
   const params = new URLSearchParams()

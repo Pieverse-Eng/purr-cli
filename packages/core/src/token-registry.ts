@@ -239,6 +239,35 @@ export function chainNameToId(input: string): number | undefined {
   return CHAIN_NAME_TO_ID[input.toLowerCase()]
 }
 
+/** Wallet selectors must not truncate an invalid ID into a real transfer network. */
+export function walletChainId(value: string): number {
+  const id = Number(value)
+  if (!/^[0-9]+$/.test(value) || !Number.isSafeInteger(id) || id <= 0) {
+    throw new Error(`Invalid --chain-id: "${value}" — expected a positive decimal safe integer`)
+  }
+  return id
+}
+
+/** Resolve before Sui/Solana dispatch or .pie lookup. Leave other networks' defaults alone. */
+export function walletChainArgs(args: Record<string, string>): Record<string, string> {
+  const rawId = args['chain-id']
+  const id = rawId === undefined ? undefined : walletChainId(rawId)
+  const alias = args.chain
+  const type = args['chain-type']
+  const ink = CHAIN_NAME_TO_ID.ink
+  if (id !== ink && alias?.trim().toLowerCase() !== 'ink') return args
+  if (
+    (id !== undefined && id !== ink) ||
+    (alias !== undefined && chainNameToId(alias) !== ink) ||
+    (type !== undefined && type.toLowerCase() !== 'ethereum')
+  ) {
+    throw new Error(
+      'Conflicting Ink selection: use --chain ink --chain-id 57073 --chain-type ethereum',
+    )
+  }
+  return { ...args, 'chain-id': String(ink), 'chain-type': 'ethereum' }
+}
+
 export function inferChainId(args: Record<string, string>): number {
   if (args['chain-id']) {
     const n = Number.parseInt(args['chain-id'], 10)

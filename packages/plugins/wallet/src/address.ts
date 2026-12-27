@@ -1,3 +1,4 @@
+import { walletChainArgs } from '@pieverseio/purr-core/token-registry'
 import { apiPost, resolveCredentials } from '@pieverseio/purr-core/api-client'
 import { withoutRedundantSuiFields } from './sui.js'
 
@@ -14,7 +15,8 @@ interface WalletAddressResponse {
   error?: string
 }
 
-export async function getWalletAddress(args: Record<string, string>): Promise<WalletAddressData> {
+export async function getWalletAddress(input: Record<string, string>): Promise<WalletAddressData> {
+  const args = walletChainArgs(input)
   const { instanceId } = resolveCredentials()
   const body: Record<string, unknown> = {}
 
@@ -22,7 +24,7 @@ export async function getWalletAddress(args: Record<string, string>): Promise<Wa
     body.chainType = args['chain-type']
   }
   if (args['chain-id']) {
-    body.chainId = Number.parseInt(args['chain-id'], 10)
+    body.chainId = Number(args['chain-id'])
   }
 
   const res = await apiPost<WalletAddressResponse>(

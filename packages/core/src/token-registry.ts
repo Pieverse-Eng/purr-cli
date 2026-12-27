@@ -8,6 +8,14 @@ export const SOLANA_CHAIN_ID = -1
 const NATIVE = NATIVE_EVM as `0x${string}`
 
 const REGISTRY: Record<number, Record<string, `0x${string}`>> = {
+  // Ink: ETH and WETH use 18 decimals. The three stablecoins use 6.
+  57073: {
+    ETH: NATIVE,
+    WETH: '0x4200000000000000000000000000000000000006',
+    USDT0: '0x0200c29006150606b650577bbe7b6248f58470c1',
+    USDC: '0x2d270e6886d130d724215a266106e6832161eaed',
+    'USDC.E': '0xf1815bd50389c46847f0bda824ec8da914045d14',
+  },
   // Soneium: other ERC-20s can be selected by their exact contract address.
   1868: {
     ETH: NATIVE,
@@ -195,6 +203,7 @@ const SOLANA_REGISTRY: Record<string, string> = {
 }
 
 const CHAIN_NAME_TO_ID: Record<string, number> = {
+  ink: 57073,
   soneium: 1868,
   arc: 5042,
   'arc-mainnet': 5042,
@@ -228,6 +237,35 @@ const CHAIN_NAME_TO_ID: Record<string, number> = {
 
 export function chainNameToId(input: string): number | undefined {
   return CHAIN_NAME_TO_ID[input.toLowerCase()]
+}
+
+/** Wallet selectors must not truncate an invalid ID into a real transfer network. */
+export function walletChainId(value: string): number {
+  const id = Number(value)
+  if (!/^[0-9]+$/.test(value) || !Number.isSafeInteger(id) || id <= 0) {
+    throw new Error(`Invalid --chain-id: "${value}" — expected a positive decimal safe integer`)
+  }
+  return id
+}
+
+/** Resolve before Sui/Solana dispatch or .pie lookup. Leave other networks' defaults alone. */
+export function walletChainArgs(args: Record<string, string>): Record<string, string> {
+  const rawId = args['chain-id']
+  const id = rawId === undefined ? undefined : walletChainId(rawId)
+  const alias = args.chain
+  const type = args['chain-type']
+  const ink = CHAIN_NAME_TO_ID.ink
+  if (id !== ink && alias?.trim().toLowerCase() !== 'ink') return args
+  if (
+    (id !== undefined && id !== ink) ||
+    (alias !== undefined && chainNameToId(alias) !== ink) ||
+    (type !== undefined && type.toLowerCase() !== 'ethereum')
+  ) {
+    throw new Error(
+      'Conflicting Ink selection: use --chain ink --chain-id 57073 --chain-type ethereum',
+    )
+  }
+  return { ...args, 'chain-id': String(ink), 'chain-type': 'ethereum' }
 }
 
 export function inferChainId(args: Record<string, string>): number {

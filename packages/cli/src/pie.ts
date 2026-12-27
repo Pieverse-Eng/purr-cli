@@ -1,3 +1,4 @@
+import { walletChainArgs } from '@pieverseio/purr-core/token-registry'
 import {
   lookupPieIdentityByAccount,
   resolvePieName,
@@ -22,7 +23,8 @@ function requireAccount(value: string | undefined): string {
   return account
 }
 
-export async function pieTransfer(args: Record<string, string>): Promise<void> {
+export async function pieTransfer(input: Record<string, string>): Promise<void> {
+  const args = walletChainArgs(input)
   if (args.to) {
     throw new Error(
       'Do not pass --to; purr .pie transfer resolves the recipient from --pie or --channel/--account',

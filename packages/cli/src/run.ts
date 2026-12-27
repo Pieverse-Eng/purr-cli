@@ -10,7 +10,12 @@ import { resolveAsterUser } from './aster.js'
 import { requireArgOrFile } from '@pieverseio/purr-core/file-input'
 import { parseJsonCliArg } from '@pieverseio/purr-core/json-input'
 import { NATIVE_EVM, parseChainId } from '@pieverseio/purr-core/shared'
-import { SOLANA_CHAIN_ID, resolveToken } from '@pieverseio/purr-core/token-registry'
+import {
+  SOLANA_CHAIN_ID,
+  resolveToken,
+  walletChainId,
+  chainNameToId,
+} from '@pieverseio/purr-core/token-registry'
 import type { StepOutput } from '@pieverseio/purr-core/types'
 import {
   balancerAdd,
@@ -258,8 +263,23 @@ async function handleBalancerCommand(
   }
 }
 
-function parseArgs(argv: string[]): Record<string, string> {
+function parseArgs(argv: string[], walletSelection = false): Record<string, string> {
   const result: Record<string, string> = {}
+  function set(name: string, value: string) {
+    // Check every occurrence before the ordinary last-value-wins parser loses it.
+    if (walletSelection && (name === 'chain' || name === 'chain-id' || name === 'chain-type')) {
+      const previous = result[name]
+      if (previous !== undefined) {
+        const identity = (input: string) => {
+          if (name === 'chain-id') return walletChainId(input)
+          if (name === 'chain') return chainNameToId(input) ?? input.toLowerCase()
+          return input.toLowerCase()
+        }
+        if (identity(previous) !== identity(value)) throw new Error(`Conflicting --${name} options`)
+      }
+    }
+    result[name] = value
+  }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (arg === '-h') {
@@ -268,14 +288,14 @@ function parseArgs(argv: string[]): Record<string, string> {
       const raw = arg.slice(2)
       const eqIdx = raw.indexOf('=')
       if (eqIdx > 0) {
-        result[raw.slice(0, eqIdx)] = raw.slice(eqIdx + 1)
+        set(raw.slice(0, eqIdx), raw.slice(eqIdx + 1))
       } else {
         const next = argv[i + 1]
         if (next !== undefined && !next.startsWith('--')) {
-          result[raw] = next
+          set(raw, next)
           i++
         } else {
-          result[raw] = 'true'
+          set(raw, 'true')
         }
       }
     }
@@ -829,7 +849,10 @@ Examples:
     process.exit(0)
   }
 
-  const args = parseArgs(rest)
+  const walletSelection =
+    (group === 'wallet' && ['address', 'balance', 'transfer'].includes(command)) ||
+    (group === '.pie' && command === 'transfer')
+  const args = parseArgs(rest, walletSelection)
   const executeFlag = args.execute === 'true'
   let output: StepOutput
   let stakingDisplayChainId: number | undefined

@@ -3,6 +3,14 @@ import { NATIVE_EVM } from '@pieverseio/purr-core/shared'
 import { inferChainId, resolveToken } from '@pieverseio/purr-core/token-registry'
 
 describe('resolveToken', () => {
+  it('keeps Ink native ETH and bridged tokens distinct', () => {
+    expect(inferChainId({ chain: 'Ink' })).toBe(57073)
+    expect(inferChainId({ 'chain-id': '57073' })).toBe(57073)
+    expect(resolveToken('eth', 57073)).toBe(NATIVE_EVM)
+    expect(resolveToken('USDC.E', 57073)).toBe('0xf1815bd50389c46847f0bda824ec8da914045d14')
+    expect(() => resolveToken('USDT', 57073)).toThrow('Unknown token')
+  })
+
   it('resolves Arc USDC to native while preserving explicit contract addresses', () => {
     expect(resolveToken('usdc', 5042)).toBe(NATIVE_EVM)
     const contract = '0x1111111111111111111111111111111111111111'

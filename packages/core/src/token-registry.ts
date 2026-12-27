@@ -8,6 +8,14 @@ export const SOLANA_CHAIN_ID = -1
 const NATIVE = NATIVE_EVM as `0x${string}`
 
 const REGISTRY: Record<number, Record<string, `0x${string}`>> = {
+  // Ink: ETH and WETH use 18 decimals. The three stablecoins use 6.
+  57073: {
+    ETH: NATIVE,
+    WETH: '0x4200000000000000000000000000000000000006',
+    USDT0: '0x0200c29006150606b650577bbe7b6248f58470c1',
+    USDC: '0x2d270e6886d130d724215a266106e6832161eaed',
+    'USDC.E': '0xf1815bd50389c46847f0bda824ec8da914045d14',
+  },
   // Soneium: other ERC-20s can be selected by their exact contract address.
   1868: {
     ETH: NATIVE,
@@ -195,6 +203,7 @@ const SOLANA_REGISTRY: Record<string, string> = {
 }
 
 const CHAIN_NAME_TO_ID: Record<string, number> = {
+  ink: 57073,
   soneium: 1868,
   arc: 5042,
   'arc-mainnet': 5042,
